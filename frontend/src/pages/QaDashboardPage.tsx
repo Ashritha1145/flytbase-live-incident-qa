@@ -116,7 +116,7 @@ export function QaDashboardPage() {
     try {
       const res = await apiFetch<{ job: QaJobStatus }>('/api/qa/run', {
         method: 'POST',
-        body: JSON.stringify({ levels }),
+        body: { levels },
       });
       setSelectedRunId('latest');
       selectedRunIdRef.current = 'latest';
@@ -131,7 +131,7 @@ export function QaDashboardPage() {
     try {
       const res = await apiFetch<{ catalog: BugEntryWithStatus[] }>('/api/control/bugs', {
         method: 'POST',
-        body: JSON.stringify({ id, enabled }),
+        body: { id, enabled },
       });
       setBugCatalog(res.catalog);
     } finally {

@@ -112,12 +112,12 @@ describe('QaDashboardPage', () => {
     expect(screen.getByTestId('qa-check-L1-app-load')).toBeTruthy();
     expect(screen.queryByTestId('qa-check-L2-map-telemetry-ground-truth')).toBeNull();
 
-    // Triggering a run calls POST /api/qa/run
+    // Triggering a run calls POST /api/qa/run with raw object body (apiFetch serializes JSON)
     fireEvent.click(screen.getByTestId(TESTIDS.qaRunAllBtn));
     await waitFor(() => {
       expect(apiFetchMock).toHaveBeenCalledWith(
         '/api/qa/run',
-        expect.objectContaining({ method: 'POST' }),
+        expect.objectContaining({ method: 'POST', body: { levels: ['1', '2', '3'] } }),
       );
     });
   });
