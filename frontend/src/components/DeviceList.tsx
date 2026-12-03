@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import type { DeviceInfo } from '@cockpit/protocol';
 import { useTelemetryStore } from '../store/telemetry.store';
 import { deviceRowTestId } from '../testids';
+import { STALE_AFTER_MS } from '../utils/freshness';
 
 /** One row per drone, with its dock folded in: this is what an operator thinks of as "a site". */
 export function DeviceList() {
@@ -9,6 +11,14 @@ export function DeviceList() {
   const select = useTelemetryStore((s) => s.select);
   const panTo = useTelemetryStore((s) => s.panTo);
   const data = useTelemetryStore((s) => s.data);
+  const lastDeviceUpdateAt = useTelemetryStore((s) => s.lastDeviceUpdateAt);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const docks = new Map<string, DeviceInfo>(devices.filter((d) => d.type === 'dock').map((d) => [d.id, d]));
   const drones = devices.filter((d) => d.type === 'drone');
 
@@ -22,6 +32,8 @@ export function DeviceList() {
           const dockData = dock ? data[dock.id] : undefined;
           const flight = dd?.flight_status?.flight_status;
           const dockStatus = dockData?.dock?.status;
+          const lastAt = lastDeviceUpdateAt[drone.id];
+          const isFresh = lastAt !== undefined && now - lastAt <= STALE_AFTER_MS;
           return (
             <li
               key={drone.id}
@@ -32,9 +44,13 @@ export function DeviceList() {
                 panTo(drone.id);
               }}
             >
+              <span className={`presence-dot ${isFresh ? 'online' : 'offline'}`} title={isFresh ? 'live telemetry' : 'stale or missing telemetry'} />
               <div className="device-main">
                 <span className="device-name">{drone.name}</span>
-                {dock && <span className="device-sub">{dock.name}</span>}
+                <span className="device-sub">
+                  {drone.id}
+                  {dock ? ` · ${dock.name}` : ''}
+                </span>
               </div>
               <div className="device-pills">
                 {dock && <span className={`pill pill-${dockStatus ?? 'unknown'}`}>dock {dockStatus ?? '—'}</span>}

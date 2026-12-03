@@ -10,6 +10,11 @@ const { httpServer, sim, video } = createApp({
   videoRtspInternal: config.videoRtspInternal,
   videoWhepPublicUrl: config.videoWhepPublicUrl,
   videoSampleFiles: config.videoSampleFiles,
+  incidentStoreFile: config.incidentStoreFile,
+  initialBugs: config.initialBugs,
+  qaRunsDir: config.qaRunsDir,
+  qaTargetUrl: config.qaTargetUrl,
+  qaApiUrl: `http://localhost:${config.port}`,
 });
 
 httpServer.listen(config.port, () => {

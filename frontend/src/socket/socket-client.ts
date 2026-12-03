@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
-import { CLIENT_EVENTS } from '@cockpit/protocol';
+import { CLIENT_EVENTS, INCIDENT_SOCKET_EVENTS } from '@cockpit/protocol';
+import { hasRuntimeBug } from '../bugs/runtimeBugs';
 
 export type SocketStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
@@ -13,23 +14,35 @@ export class SocketClient {
 
   private socket: Socket | null = null;
   private handlers = new Map<string, Set<Handler>>();
+  private eventHandlers = new Map<string, Set<Handler>>();
+  private activeIncidents = new Set<string>();
   private statusListeners = new Set<(s: SocketStatus) => void>();
 
-  connect(url: string, orgId: string): void {
+  connect(url: string, orgId: string, clientId?: string): void {
     if (this.socket) this.disconnect();
     this.setStatus('connecting');
+    const auth: Record<string, string> = { 'org-id': orgId };
+    if (clientId) auth['client-id'] = clientId;
     const socket = io(url, {
-      auth: { 'org-id': orgId },
+      auth,
       reconnection: true,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000,
     });
     this.socket = socket;
 
+    let hasConnectedOnce = false;
     socket.on('connect', () => {
+      const isReconnect = hasConnectedOnce;
+      hasConnectedOnce = true;
       this.setStatus('connected');
       for (const topic of this.handlers.keys()) {
         socket.emit(CLIENT_EVENTS.SUBSCRIBE, { topic });
+      }
+      if (!isReconnect || !hasRuntimeBug('reconnect-sync-skipped')) {
+        for (const incidentId of this.activeIncidents) {
+          socket.emit(INCIDENT_SOCKET_EVENTS.SUBSCRIBE_INCIDENT, { incidentId });
+        }
       }
     });
 
@@ -62,8 +75,13 @@ export class SocketClient {
 
     socket.onAny((event: string, payload: unknown) => {
       const set = this.handlers.get(event);
-      if (!set) return;
-      for (const h of set) h(payload);
+      if (set) {
+        for (const h of set) h(payload);
+      }
+      const evSet = this.eventHandlers.get(event);
+      if (evSet) {
+        for (const h of evSet) h(payload);
+      }
     });
   }
 
@@ -99,6 +117,34 @@ export class SocketClient {
       if (current.size === 0) {
         this.handlers.delete(topic);
         if (this.socket?.connected) this.socket.emit(CLIENT_EVENTS.UNSUBSCRIBE, { topic });
+      }
+    };
+  }
+
+  onEvent(eventName: string, handler: Handler): () => void {
+    let set = this.eventHandlers.get(eventName);
+    if (!set) {
+      set = new Set();
+      this.eventHandlers.set(eventName, set);
+    }
+    set.add(handler);
+    return () => {
+      const current = this.eventHandlers.get(eventName);
+      if (!current) return;
+      current.delete(handler);
+      if (current.size === 0) this.eventHandlers.delete(eventName);
+    };
+  }
+
+  joinIncidentRoom(incidentId: string): () => void {
+    this.activeIncidents.add(incidentId);
+    if (this.socket?.connected) {
+      this.socket.emit(INCIDENT_SOCKET_EVENTS.SUBSCRIBE_INCIDENT, { incidentId });
+    }
+    return () => {
+      this.activeIncidents.delete(incidentId);
+      if (this.socket?.connected) {
+        this.socket.emit(INCIDENT_SOCKET_EVENTS.UNSUBSCRIBE_INCIDENT, { incidentId });
       }
     };
   }

@@ -1,11 +1,27 @@
 import { Router } from 'express';
-import { FAULT_KINDS } from '@cockpit/protocol';
-import type { AddDroneRequest, Command, FaultKind, FaultRequest, SimControl, VideoControl } from '@cockpit/protocol';
+import { BUG_IDS, FAULT_KINDS } from '@cockpit/protocol';
+import type {
+  AddDroneRequest,
+  BugId,
+  BugToggleRequest,
+  Command,
+  FaultKind,
+  FaultRequest,
+  SimControl,
+  VideoControl,
+} from '@cockpit/protocol';
+import type { BugController } from './bugs.js';
 import type { FaultController } from './faults.js';
 import type { SimClient } from './sim-client.js';
 import type { VideoController } from './video.js';
 
-export function controlRouter(sim: SimClient, video: VideoController, faults: FaultController): Router {
+export function controlRouter(
+  sim: SimClient,
+  video: VideoController,
+  faults: FaultController,
+  onCommandSuccess?: (cmd: Command) => void,
+  bugs?: BugController,
+): Router {
   const r = Router();
 
   const proxy = async (res: import('express').Response, fn: () => Promise<unknown>) => {
@@ -31,7 +47,11 @@ export function controlRouter(sim: SimClient, video: VideoController, faults: Fa
     if (typeof body?.deviceId !== 'string' || !['takeoff', 'land'].includes(body?.type)) {
       return res.status(400).json({ error: 'deviceId and type (takeoff|land) are required' });
     }
-    return proxy(res, () => sim.command(body));
+    return proxy(res, async () => {
+      const ack = await sim.command(body);
+      if (ack.ok) onCommandSuccess?.(body);
+      return ack;
+    });
   });
 
   r.post('/drones', (req, res) => {
@@ -87,6 +107,33 @@ export function controlRouter(sim: SimClient, video: VideoController, faults: Fa
     if (!FAULT_KINDS.includes(kind)) return res.status(400).json({ error: 'unknown fault kind' });
     res.json({ faults: await faults.clear(kind, typeof req.query.deviceId === 'string' ? req.query.deviceId : undefined) });
   });
+
+  if (bugs) {
+    r.get('/bugs', (_req, res) => res.json({ catalog: bugs.catalog(), active: bugs.list() }));
+
+    r.post('/bugs', (req, res) => {
+      const body = (req.body ?? {}) as BugToggleRequest;
+      const requested = [...(body.id ? [body.id] : []), ...(Array.isArray(body.ids) ? body.ids : [])];
+      if (requested.length === 0 || requested.some((id) => !BUG_IDS.includes(id))) {
+        return res.status(400).json({ error: `id/ids must be among: ${BUG_IDS.join(', ')}` });
+      }
+      const enabled = body.enabled ?? true;
+      bugs.set(requested, Boolean(enabled));
+      return res.json({ catalog: bugs.catalog(), active: bugs.list() });
+    });
+
+    r.delete('/bugs', (_req, res) => {
+      bugs.clear();
+      return res.json({ catalog: bugs.catalog(), active: bugs.list() });
+    });
+
+    r.delete('/bugs/:id', (req, res) => {
+      const id = req.params.id as BugId;
+      if (!BUG_IDS.includes(id)) return res.status(400).json({ error: `unknown bug id: ${id}` });
+      bugs.set([id], false);
+      return res.json({ catalog: bugs.catalog(), active: bugs.list() });
+    });
+  }
 
   return r;
 }

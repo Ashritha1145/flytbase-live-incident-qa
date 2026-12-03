@@ -217,3 +217,319 @@ export interface ActiveFault {
   until: number | null;
   value?: number;
 }
+
+// --- Incident Management & Collaboration ---
+
+export type IncidentStatus = 'draft' | 'active' | 'ended';
+
+export type ParticipantRole = 'commander' | 'operator' | 'observer';
+
+export interface ParticipantLocation {
+  latitude: number;
+  longitude: number;
+  updatedAt: number;
+}
+
+export type OperationalMarkerKind = 'hazard' | 'rally' | 'target' | 'checkpoint';
+
+export interface OperationalMarker {
+  id: string;
+  incidentId: string;
+  kind: OperationalMarkerKind;
+  label: string;
+  latitude: number;
+  longitude: number;
+  createdByParticipantId: string;
+  createdByName: string;
+  createdAt: number;
+}
+
+export interface IncidentParticipant {
+  participantId: string;
+  clientId: string;
+  name: string;
+  role: ParticipantRole;
+  connected: boolean;
+  location?: ParticipantLocation;
+  joinedAt: number;
+  leftAt: number | null;
+}
+
+export type IncidentEventType =
+  | 'incident_created'
+  | 'incident_started'
+  | 'incident_ended'
+  | 'participant_joined'
+  | 'participant_left'
+  | 'participant_connected'
+  | 'participant_disconnected'
+  | 'participant_location_updated'
+  | 'marker_added'
+  | 'marker_removed'
+  | 'map_pointed'
+  | 'annotation_added'
+  | 'chat_message'
+  | 'drone_command'
+  | 'drone_status_changed'
+  | 'drone_alert';
+
+export interface SharedAnnotation {
+  id: string;
+  incidentId: string;
+  text: string;
+  deviceId?: string;
+  latitude?: number;
+  longitude?: number;
+  createdByParticipantId: string;
+  createdByName: string;
+  createdAt: number;
+}
+
+export interface MapPointer {
+  id: string;
+  incidentId: string;
+  latitude: number;
+  longitude: number;
+  label?: string;
+  createdByParticipantId: string;
+  createdByName: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  incidentId: string;
+  senderParticipantId: string;
+  senderClientId: string;
+  senderName: string;
+  targetParticipantId?: string | null;
+  targetClientId?: string | null;
+  targetName?: string | null;
+  text: string;
+  timestamp: number;
+}
+
+export interface IncidentEvent {
+  id: string;
+  seq: number;
+  incidentId: string;
+  type: IncidentEventType;
+  actorId: string;
+  actorName: string;
+  timestamp: number;
+  payload?: Record<string, unknown>;
+}
+
+export interface IncidentSummary {
+  id: string;
+  title: string;
+  description?: string;
+  locationName?: string;
+  status: IncidentStatus;
+  createdAt: number;
+  startedAt: number | null;
+  endedAt: number | null;
+  createdByName: string;
+  activeParticipantCount: number;
+  totalParticipantCount: number;
+  eventCount: number;
+}
+
+export interface IncidentDetail {
+  id: string;
+  title: string;
+  description?: string;
+  locationName?: string;
+  status: IncidentStatus;
+  createdAt: number;
+  startedAt: number | null;
+  endedAt: number | null;
+  createdByClientId: string;
+  createdByName: string;
+  participants: IncidentParticipant[];
+  markers: OperationalMarker[];
+  annotations: SharedAnnotation[];
+  pointers: MapPointer[];
+  messages: ChatMessage[];
+  seq: number;
+}
+
+export interface AddAnnotationRequest {
+  clientId: string;
+  text: string;
+  deviceId?: string;
+  latitude?: number;
+  longitude?: number;
+  requestId?: string;
+}
+
+export interface PointMapRequest {
+  clientId: string;
+  latitude: number;
+  longitude: number;
+  label?: string;
+  requestId?: string;
+}
+
+export interface SendChatRequest {
+  clientId: string;
+  text: string;
+  targetParticipantId?: string;
+  requestId?: string;
+}
+
+export interface UpdateParticipantLocationRequest {
+  clientId: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface AddMarkerRequest {
+  clientId: string;
+  kind: OperationalMarkerKind;
+  label: string;
+  latitude: number;
+  longitude: number;
+  requestId?: string;
+}
+
+export interface RemoveMarkerRequest {
+  clientId: string;
+}
+
+export interface CreateIncidentRequest {
+  title: string;
+  description?: string;
+  locationName?: string;
+  clientId: string;
+  name: string;
+  role?: ParticipantRole;
+  location?: ParticipantLocation;
+  autoJoin?: boolean;
+}
+
+export interface JoinIncidentRequest {
+  clientId: string;
+  name: string;
+  role?: ParticipantRole;
+  location?: ParticipantLocation;
+}
+
+export interface LeaveIncidentRequest {
+  clientId: string;
+}
+
+export interface IncidentActorRequest {
+  clientId: string;
+  name?: string;
+}
+
+export const INCIDENT_SOCKET_EVENTS = {
+  SUBSCRIBE_INCIDENT: 'incident:subscribe',
+  UNSUBSCRIBE_INCIDENT: 'incident:unsubscribe',
+  INCIDENTS_LIST: 'incidents:list',
+  INCIDENT_UPDATED: 'incident:updated',
+  INCIDENT_EVENT: 'incident:event',
+  INCIDENT_CHAT: 'incident:chat',
+} as const;
+
+// --- Reversible Bug Injection (Controlled at runtime; never read by QA suite) ---
+
+export const BUG_IDS = [
+  'geo-coord-swap',
+  'telemetry-stale-masked',
+  'video-frozen-masked',
+  'video-switch-stale-url',
+  'duplicate-join-allowed',
+  'dm-broadcast-leak',
+  'reconnect-sync-skipped',
+  'mobile-layout-overflow',
+] as const;
+
+export type BugId = (typeof BUG_IDS)[number];
+
+export interface BugCatalogEntry {
+  id: BugId;
+  title: string;
+  level: 'Level 1' | 'Level 2' | 'Level 3';
+  category: string;
+  description: string;
+}
+
+export interface BugToggleRequest {
+  id?: BugId;
+  ids?: BugId[];
+  enabled?: boolean;
+}
+
+export const INTERNAL_BUG_SYNC_EVENT = '__runtime_bugs';
+
+// --- QA Reporting & Dashboard Contracts ---
+
+export type QaLevel = 'Level 1' | 'Level 2' | 'Level 3';
+
+export type QaCategory =
+  | 'Visual UI'
+  | 'Responsive UI'
+  | 'Functional UI'
+  | 'End-to-end workflow'
+  | 'API and data'
+  | 'Map and geospatial'
+  | 'Video and media'
+  | 'Telemetry'
+  | 'Real-time and multi-user'
+  | 'State and persistence'
+  | 'Network and recovery'
+  | 'Audit and history';
+
+export interface QaCheckResult {
+  id: string;
+  name: string;
+  level: QaLevel;
+  category: QaCategory;
+  expected: string;
+  actual: string;
+  status: 'pass' | 'fail';
+  failureExplanation?: string;
+  screenshotPath?: string;
+  screenshotUrl?: string;
+  evidence?: Record<string, unknown>;
+  timestamp: number;
+  durationMs: number;
+  reproductionSteps: string[];
+}
+
+export interface QaRunSummary {
+  total: number;
+  passed: number;
+  failed: number;
+  health: 'healthy' | 'degraded' | 'failing';
+}
+
+export interface QaRunReport {
+  runId: string;
+  startedAt: number;
+  finishedAt: number;
+  targetUrl: string;
+  apiUrl: string;
+  summary: QaRunSummary;
+  results: QaCheckResult[];
+}
+
+export interface QaRunHistoryItem {
+  runId: string;
+  startedAt: number;
+  finishedAt: number;
+  summary: QaRunSummary;
+}
+
+export interface QaJobStatus {
+  running: boolean;
+  jobId: string;
+  levels: string[];
+  startedAt: number;
+  finishedAt: number | null;
+  exitCode: number | null;
+  logTail: string[];
+}

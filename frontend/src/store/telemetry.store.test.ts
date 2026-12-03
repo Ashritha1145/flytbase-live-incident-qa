@@ -58,4 +58,16 @@ describe('telemetry store', () => {
     useTelemetryStore.getState().dismissAlert(alerts[0].id);
     expect(useTelemetryStore.getState().alerts).toHaveLength(19);
   });
+
+  it('ignores strictly older out-of-order telemetry and accepts arbitrary attributes', () => {
+    const s = useTelemetryStore.getState();
+    s.applyPayload('drone-1', 'global_position', { ...gp(18.5, 73.6), timestamp: 2000 }, 2000);
+    s.applyPayload('drone-1', 'global_position', { ...gp(18.1, 73.1), timestamp: 1500 }, 2500);
+    expect(useTelemetryStore.getState().data['drone-1']?.global_position?.position.latitude).toBe(18.5);
+    expect(useTelemetryStore.getState().lastDeviceUpdateAt['drone-1']).toBe(2000);
+
+    s.applyPayload('drone-1', 'lidar_scan', { range_m: 120 }, 2600);
+    expect(useTelemetryStore.getState().data['drone-1']?.lidar_scan).toEqual({ range_m: 120 });
+    expect(useTelemetryStore.getState().receivedAt['drone-1']?.lidar_scan).toBe(2600);
+  });
 });

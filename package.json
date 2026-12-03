@@ -1,14 +1,17 @@
 {
   "name": "flytbase-ahc-swe-qa-hackathon",
   "private": true,
-  "workspaces": ["protocol", "backend", "simulator", "frontend"],
+  "workspaces": ["protocol", "backend", "simulator", "frontend", "qa"],
   "scripts": {
-    "dev": "concurrently -k -n backend,simulator,frontend -c blue,green,magenta \"npm run dev:backend\" \"npm run dev:simulator\" \"npm run dev:frontend\"",
+    "dev": "node scripts/dev-all.mjs --no-video",
+    "dev:video": "node scripts/run-video.mjs",
+    "dev:all": "node scripts/dev-all.mjs",
     "dev:backend": "npm run dev -w backend",
     "dev:simulator": "npm run dev -w simulator",
     "dev:frontend": "npm run dev -w frontend",
-    "test": "npm run test -w backend -w simulator -w frontend -w protocol",
-    "typecheck": "npm run typecheck -w backend -w simulator -w frontend -w protocol"
+    "qa": "npm run qa -w qa",
+    "test": "npm run test -w backend -w simulator -w frontend -w protocol -w qa",
+    "typecheck": "npm run typecheck -w backend -w simulator -w frontend -w protocol -w qa"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

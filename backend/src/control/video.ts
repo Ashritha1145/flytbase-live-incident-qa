@@ -1,5 +1,17 @@
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { topic } from '@cockpit/protocol';
 import type { PublishMessage, VideoPayload } from '@cockpit/protocol';
+
+const localFfmpeg = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  '..',
+  '.tools',
+  process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg',
+);
 
 export interface VideoOptions {
   apiUrl: string;
@@ -49,8 +61,12 @@ export class VideoController {
   }
 
   private ffmpegCommand(deviceId: string, mode: VideoMode): string {
-    const input = `ffmpeg -re -stream_loop -1 -i ${this.sampleFile(deviceId)} -an`;
-    const out = '-f rtsp rtsp://localhost:$RTSP_PORT/$MTX_PATH';
+    const ffmpegBin = process.env.VIDEO_FFMPEG_BIN || (existsSync(localFfmpeg) ? localFfmpeg : 'ffmpeg');
+    const sample = this.sampleFile(deviceId);
+    const quotedSample = sample.includes(' ') || sample.includes('\\') ? `"${sample}"` : sample;
+    const quotedBin = ffmpegBin.includes(' ') || ffmpegBin.includes('\\') ? `"${ffmpegBin}"` : ffmpegBin;
+    const input = `${quotedBin} -re -stream_loop -1 -i ${quotedSample} -an`;
+    const out = `-f rtsp ${this.opts.rtspInternal}/${this.pathName(deviceId)}`;
     switch (mode) {
       case 'stutter':
         return `${input} -vf fps=3 -c:v libx264 -preset ultrafast -tune zerolatency -g 6 -pix_fmt yuv420p ${out}`;

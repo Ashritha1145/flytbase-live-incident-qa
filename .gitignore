@@ -1,5 +1,9 @@
 node_modules
 dist
 .env
+.data
+.tools
+auto.crt
+auto.key
 *.log
 .DS_Store
